@@ -71,6 +71,18 @@ Add the normal `SelfLiftAvatarH3Sampler` (recommended) or the
    `lowres_scale=0.5`. Keep your models, references, and sigma schedule unchanged and run a
    short same-seed A/B against your existing LBH checkpoint before longer renders.
 
+### Migrating from the separate Causal build
+
+Keep the original `selflift-Avatar` plugin and put the weights in the standard folder above.
+If you installed `selflift-Avatar-Causal`, move that plugin folder outside `custom_nodes`.
+Restart ComfyUI and refresh the page. Use the existing sampler's `upscaler_model` dropdown
+to switch between LBH and Causal without adding another sampler or rewiring the graph.
+
+When loading a saved workflow, the frontend maps the retired node types to the original
+nodes and preserves separate comparison branches. Save the workflow again to persist the new types.
+For direct API requests, change `SelfLiftAvatarCausalH3Sampler` to `SelfLiftAvatarH3Sampler`
+and remove `Causal` from the corresponding spatial anchor type as well.
+
 <a id="causal-detail"></a>
 
 ### Causal detail controls and limits

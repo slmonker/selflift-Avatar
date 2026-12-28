@@ -88,6 +88,16 @@ hf download yunfengWu/H3_Causal_Upsampler \
 4. `rho=0`、`transition_step=4`、`lowres_scale=0.5` 是维护者测试 Causal 时的起点。
    保留你原本的模型、参考图和 sigma 日程，先用短镜头 + 固定 seed 与 LBH 做 A/B。
 
+### 从独立 Causal 版迁移
+
+只需保留原来的 `selflift-Avatar` 插件。将权重放入上面的标准目录，若已安装
+`selflift-Avatar-Causal`，将该插件目录移到 `custom_nodes` 之外。重启 ComfyUI 并刷新页面。
+打开原有采样器，在 `upscaler_model` 中切换 LBH 或 Causal，无需新增采样器或改动连线。
+
+前端打开旧工作流时，会把独立版的节点类型映射到原节点。原来用于对比的两条分支会保留。
+重新保存即可写入新的类型名。直接调用 API 的脚本请把 `SelfLiftAvatarCausalH3Sampler`
+改为 `SelfLiftAvatarH3Sampler`，空间锚点版本同样去掉类型名中的 `Causal`。
+
 <a id="causal-detail"></a>
 
 ### Causal 细节控制与局限性

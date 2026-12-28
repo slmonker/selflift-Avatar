@@ -10,6 +10,12 @@ const SPATIAL_CONTROLS = new Set([
 ]);
 const GLOBAL_CONTROLS = new Set(["highres_token_chunk", "highres_weight_cache_gb"]);
 const CAUSAL_CONTROLS = new Set(["causal_chunk_size", "causal_strength", "causal_high_freq_suppression"]);
+const LEGACY_CAUSAL_TYPES = new Map([
+    ["SelfLiftAvatarCausalH3Sampler", "SelfLiftAvatarH3Sampler"],
+    ["SelfLiftAvatarCausalH3SpatialAnchoredSampler", "SelfLiftAvatarH3SpatialAnchoredSampler"],
+    ["SelfLiftAvatarCausalImageSampler", "SelfLiftAvatarImageSampler"],
+    ["SelfLiftAvatarCausalH3TST", "SelfLiftAvatarH3TST"],
+]);
 const MODE_LABELS = {
     spatial: "Spatial tiling (legacy)",
     global_stream: "Global stream (recommended)",
@@ -208,6 +214,26 @@ function display(node, text, plan) {
 
 app.registerExtension({
     name: "selflift-Avatar.TilingPlan",
+    beforeConfigureGraph(graphData) {
+        for (const graph of [graphData, ...(graphData.definitions?.subgraphs ?? [])]) {
+            for (const node of graph.nodes ?? []) {
+                const type = LEGACY_CAUSAL_TYPES.get(node.type);
+                if (type && !globalThis.LiteGraph?.registered_node_types?.[node.type]) {
+                    if (node.properties?.["Node name for S&R"] === node.type) {
+                        node.properties["Node name for S&R"] = type;
+                    }
+                    node.type = type;
+                }
+                // Early Spatial Anchor workflows stored overlap and anchor before chunk size existed.
+                if (node.type !== "SelfLiftAvatarH3SpatialAnchoredSampler") continue;
+                const values = node.widgets_values;
+                if (Array.isArray(values) && typeof values[14] === "number" &&
+                    ["lowres_global", "off"].includes(values[15])) {
+                    values.splice(14, 0, "5");
+                }
+            }
+        }
+    },
     async beforeRegisterNodeDef(nodeType, nodeData) {
         if (!["SelfLiftAvatarH3Sampler", "SelfLiftAvatarH3SpatialAnchoredSampler"].includes(nodeData.name)) return;
         const created = nodeType.prototype.onNodeCreated;
@@ -255,7 +281,7 @@ app.registerExtension({
             const result = configured?.apply(this, arguments);
             // Older workflows serialized empty status widgets after the last setting.
             const values = arguments[0]?.widgets_values;
-            for (const name of ["causal_strength", "causal_high_freq_suppression"]) {
+            for (const name of CAUSAL_CONTROLS) {
                 const index = this.widgets.findIndex((w) => w.name === name);
                 if (index < 0) continue;
                 const widget = this.widgets[index];
