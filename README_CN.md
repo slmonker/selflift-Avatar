@@ -24,6 +24,14 @@
 - 新增 7 项 Causal 测试；原有 94 项回归与两套前端测试继续通过。完整的真实 H3 画质 A/B
   仍需按你的素材验证。
 
+### 模型链接与原作者致谢
+
+- **模型权重：**H3-Causal-Upsampler，作者 **Yunfeng Wu** — [Hugging Face：yunfengWu/H3_Causal_Upsampler](https://huggingface.co/yunfengWu/H3_Causal_Upsampler)
+- **原作者代码：**GitHub [WillWu111/H3-Causal-Upsampler](https://github.com/WillWu111/H3-Causal-Upsampler)
+- **架构与基础模型来源：**[LBH-123-AI/Minimax_h3_latent_Upscaler](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) 及原作者维护的 [Comfyui_Minimax_h3_latent_Upscaler](https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler)
+
+**真诚感谢 WillWu111（Yunfeng Wu）开源 H3-Causal-Upsampler 的模型、代码与对比结果，感谢 LBH-123-AI 开源被其作为基础模型的 3D Latent Upscaler！** 本项目的内置支持只是把上游成果适配到 SelfLift 的两阶段采样路径；模型架构与权重的功劳属于原作者。上游同时致谢了 Ttl 的 ComfyUi_NNLatentUpscale 和 LTX 2.3 Spatial Upscaler，我们在此一并致谢并保留上游许可与署名。
+
 ## 主分支修复：长视频 latent upscaler 首帧伪影（2026-10-25）
 
 修复 [#5](https://github.com/slmonker/selflift-Avatar/issues/5)：使用学习型 H3 latent upscaler 时，长视频首帧可能生成原本不存在的内容，部分 seed 会在地面上出现明显、锁定 16 px 网格的金色符号状条块。
@@ -359,8 +367,7 @@ node tests/test_model_input_order.mjs
 
 空间分块的全帧低清锚定、内容感知切线和接缝诊断方向受到 [hashu786/ComfyUI-Tessera](https://github.com/hashu786/ComfyUI-Tessera) 的启发，尤其是“每个 tile 都锚定同一份全局真相”和“把 tile/接缝诊断作为一等工程信号”的思路。本项目没有复制 Tessera 代码；实现已适配 SelfLift Avatar 的逐步条带融合和 H3 音视频路径。
 
-内置 Causal 支持中的 `h3_causal/` 派生自 [WillWu111/H3-Causal-Upsampler](https://github.com/WillWu111/H3-Causal-Upsampler)（MIT），权重由
-[yunfengWu/H3_Causal_Upsampler](https://huggingface.co/yunfengWu/H3_Causal_Upsampler) 单独分发（模型卡声明 Apache-2.0）。许可文本随仓库保存在项目根目录，不属于 SelfLift 自有代码。
+内置 Causal 支持中的 `h3_causal/` 派生自 [WillWu111/H3-Causal-Upsampler](https://github.com/WillWu111/H3-Causal-Upsampler)（MIT），模型与权重由原作者 **Yunfeng Wu** 发布在 [yunfengWu/H3_Causal_Upsampler](https://huggingface.co/yunfengWu/H3_Causal_Upsampler)（模型卡声明 Apache-2.0）。许可文本随仓库保存在项目根目录，不属于 SelfLift 自有代码。再次感谢 H3-Causal-Upsampler 的作者，以及它所基于的 [LBH-123-AI/Minimax_h3_latent_Upscaler](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) 原作者。
 
 ## 来源与许可
 

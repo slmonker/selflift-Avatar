@@ -6,6 +6,24 @@ as the learned latent lifter inside SelfLift's low-resolution → high-resolutio
 This is not a second sampler node or a post-processing stage. Existing LBH 3D upscalers keep
 their previous behavior and node IDs.
 
+## Model, original authors, and acknowledgements
+
+Please download the weights from and star the original authors' releases:
+
+| Project | Author / maintainer | Link |
+| --- | --- | --- |
+| **H3-Causal-Upsampler model weights** | **Yunfeng Wu / WillWu111** | [Hugging Face `yunfengWu/H3_Causal_Upsampler`](https://huggingface.co/yunfengWu/H3_Causal_Upsampler) |
+| **H3-Causal-Upsampler original project** (code, demos, documentation) | **WillWu111 / Yunfeng Wu** | [GitHub `WillWu111/H3-Causal-Upsampler`](https://github.com/WillWu111/H3-Causal-Upsampler) |
+| **LBH 3D Latent Upscaler base-model weights** | **LBH-123-AI** | [Hugging Face `LBH-123-AI/Minimax_h3_latent_Upscaler`](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) |
+| **Original LBH ComfyUI node and comparisons** | **LBH-123-AI** | [GitHub `LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler`](https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler) |
+
+> **Our heartfelt thanks to WillWu111 (Yunfeng Wu) for open-sourcing the H3-Causal-Upsampler weights, inference code, technical notes, and visual comparisons.**
+> **We also sincerely thank LBH-123-AI for open-sourcing MiniMax H3 Latent Upscaler: H3-Causal-Upsampler uses it as its base model, and our existing LBH 3D support benefits directly from it.**
+>
+> This project only adapts those upstream works into SelfLift's internal latent lift. The model design, training, and weights belong to their original authors. For citations or further development, follow the [upstream repository](https://github.com/WillWu111/H3-Causal-Upsampler), [model card](https://huggingface.co/yunfengWu/H3_Causal_Upsampler), and the papers/projects acknowledged there.
+
+The upstream Causal architecture also credits **Ttl's ComfyUi_NNLatentUpscale** and the **LTX 2.3 Spatial Upscaler**; the original LBH project acknowledges them as well. We thank them here too and retain all upstream license and notice texts.
+
 ## Install the weights
 
 The model is not bundled in this repository. Place it in ComfyUI's standard folder:

@@ -8,6 +8,25 @@
 > 模型与节点 ID 均未改变。旧工作流继续使用 `SelfLiftAvatarH3Sampler`；已有 LBH 权重时，
 > 默认 `upscaler_model` 仍是 LBH 3D。要使用新路径，只需选择 Causal 权重。
 
+## 模型、原作者与致谢
+
+请优先通过原作者发布的渠道下载、阅读说明并给上游项目点 Star：
+
+| 项目 | 作者 / 维护者 | 链接 |
+| --- | --- | --- |
+| **H3-Causal-Upsampler 模型权重（本文的主角）** | **Yunfeng Wu / WillWu111** | [Hugging Face `yunfengWu/H3_Causal_Upsampler`](https://huggingface.co/yunfengWu/H3_Causal_Upsampler) |
+| **H3-Causal-Upsampler 原项目（代码、演示与说明）** | **WillWu111 / Yunfeng Wu** | [GitHub `WillWu111/H3-Causal-Upsampler`](https://github.com/WillWu111/H3-Causal-Upsampler) |
+| **Causal 所基于的 LBH 3D Latent Upscaler 权重** | **LBH-123-AI** | [Hugging Face `LBH-123-AI/Minimax_h3_latent_Upscaler`](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) |
+| **LBH 原版 ComfyUI 节点与对比报告** | **LBH-123-AI** | [GitHub `LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler`](https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler) |
+
+> **衷心感谢 WillWu111（Yunfeng Wu）开源 H3-Causal-Upsampler 的模型权重、推理代码、技术说明和可视化对比！**
+> **同样衷心感谢 LBH-123-AI 开源 MiniMax H3 Latent Upscaler：Causal 作者以它为 base model，本项目原有的 LBH 3D 支持也直接受益于它。**
+>
+> 本项目只是将上述上游成果适配进 SelfLift 的内部 latent lift。模型设计、训练和权重归原作者所有；
+> 如果你想引用或进一步开发，请以[上游仓库](https://github.com/WillWu111/H3-Causal-Upsampler)、[模型卡](https://huggingface.co/yunfengWu/H3_Causal_Upsampler)以及上游致谢的原始论文和项目为准。
+
+Causal 上游架构还明确参考了 **Ttl 的 ComfyUi_NNLatentUpscale** 以及 **LTX 2.3 Spatial Upscaler**；LBH 原项目的 README 也对这些工作致谢。我们在此一并致谢，并保留源码和模型附带的所有许可与告知。
+
 ## 1. 安装权重
 
 上游仓库提供 ComfyUI 节点，本项目只内置了推理所需的模型结构；权重仍需单独下载，且

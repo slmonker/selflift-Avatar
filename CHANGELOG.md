@@ -8,6 +8,7 @@
 - Support `causal_chunk_size=5` (default, throughput) and `1` (lower peak activation memory), fresh per-clip streaming state, exact-2× validation, BF16 autocast where ComfyUI enables it, and chunk-aware ComfyUI model-management estimates.
 - Put Causal weights in the standard `ComfyUI/models/latent_upscale_models/H3-Causal-Upsampler/` folder; weights are not bundled. Add bilingual setup/architecture/limits guides at [`docs/H3_CAUSAL_UPSAMPLER_CN.md`](docs/H3_CAUSAL_UPSAMPLER_CN.md) and [`docs/H3_CAUSAL_UPSAMPLER.md`](docs/H3_CAUSAL_UPSAMPLER.md).
 - Vendor the inference architecture from WillWu111/H3-Causal-Upsampler (MIT) with its license and the weight license notice.
+- Credit and thank **WillWu111 (Yunfeng Wu)** for creating and open-sourcing H3-Causal-Upsampler, and **LBH-123-AI** for the original MiniMax H3 Latent Upscaler architecture and weights that both this project and the Causal model build on. Model links are listed prominently in both READMEs, both Causal guides and `NOTICE.md`.
 - Add 7 Causal tests. The existing 94 CPU regressions and both frontend suites still pass (101 CPU tests total when the optional real-weight fixture is present). Full real-H3 visual A/B remains outside the automated suite.
 
 ## Main branch — 2026-11-02

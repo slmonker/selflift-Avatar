@@ -20,6 +20,14 @@ SelfLift's internal learned latent lifter:
 - **Important:** the official Causal node consumes H3's normalized sampler latent directly, unlike LBH's extra `LATENTS_MEAN/STD` transform. This integration handles each convention separately; never apply LBH normalization to Causal.
 - Seven Causal tests were added; the existing 94 regressions and both frontend suites still pass. Full real-H3 quality A/B remains dependent on your footage and settings.
 
+### Model links and credit to the original authors
+
+- **Model weights:** H3-Causal-Upsampler by **Yunfeng Wu** — [Hugging Face: yunfengWu/H3_Causal_Upsampler](https://huggingface.co/yunfengWu/H3_Causal_Upsampler)
+- **Original author's code:** GitHub [WillWu111/H3-Causal-Upsampler](https://github.com/WillWu111/H3-Causal-Upsampler)
+- **Architecture and base-model lineage:** [LBH-123-AI/Minimax_h3_latent_Upscaler](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler) and the author's [Comfyui_Minimax_h3_latent_Upscaler](https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler)
+
+**Our sincere thanks to WillWu111 (Yunfeng Wu) for open-sourcing the H3-Causal-Upsampler model, code, and comparisons, and to LBH-123-AI for open-sourcing the 3D Latent Upscaler used as its base model.** The model architecture and weights are the original authors' work; this project only adapts their release to SelfLift's two-stage sampling path. The upstream project also credits Ttl's ComfyUi_NNLatentUpscale and the LTX 2.3 Spatial Upscaler; we acknowledge them here as well and retain the upstream licenses and notices.
+
 ## Main-branch fix: long-clip latent upscaler frame-0 artifact (2026-10-25)
 
 Fixes [#5](https://github.com/slmonker/selflift-Avatar/issues/5): with a learned H3 latent upscaler, long clips could develop invented content at frame 0, including a visible grid-aligned block of glyph-like bars on some seeds.
@@ -347,7 +355,7 @@ Special thanks to [Fish4AI](https://github.com/Fish4AI) and [comfyui-SelfLift-Fi
 
 The full-frame spatial anchor, content-aware cut placement and seam-diagnostic direction were inspired by [hashu786/ComfyUI-Tessera](https://github.com/hashu786/ComfyUI-Tessera), especially its principle of anchoring every tile to the same ground truth and treating tile/seam diagnostics as first-class engineering signals. No Tessera code was copied into this project; the implementation here is adapted to SelfLift Avatar's per-step strip blending and H3 audio-video path.
 
-The built-in Causal support vendors `h3_causal/` from [WillWu111/H3-Causal-Upsampler](https://github.com/WillWu111/H3-Causal-Upsampler) (MIT). Its weights are distributed separately by [yunfengWu/H3_Causal_Upsampler](https://huggingface.co/yunfengWu/H3_Causal_Upsampler) (Apache-2.0 per the model card). The license texts are kept at the repository root and do not relicense SelfLift's own code.
+The built-in Causal support vendors `h3_causal/` from [WillWu111/H3-Causal-Upsampler](https://github.com/WillWu111/H3-Causal-Upsampler) (MIT). The model and weights were released by original author **Yunfeng Wu** at [yunfengWu/H3_Causal_Upsampler](https://huggingface.co/yunfengWu/H3_Causal_Upsampler) (Apache-2.0 per the model card). The license texts are kept at the repository root and do not relicense SelfLift's own code. Thanks again to the H3-Causal-Upsampler author and to the original authors of its base model, [LBH-123-AI/Minimax_h3_latent_Upscaler](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler).
 
 ## Source and licensing
 
