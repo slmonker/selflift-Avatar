@@ -1,10 +1,24 @@
 # selflift-Avatar
 
-**Development: `main` (global-context memory saving + long-clip upscaler fix)** · **Packaged release: `v0.1.4-experimental`** · [中文说明](README_CN.md) · [Changelog](CHANGELOG.md) · [v0.1.4 release](https://github.com/slmonker/selflift-Avatar/releases/tag/v0.1.4-experimental)
+**Development: `main` (built-in H3-Causal-Upsampler support + global-context memory saving + long-clip upscaler fix)** · **Packaged release: `v0.1.4-experimental`** · [中文说明](README_CN.md) · [Changelog](CHANGELOG.md) · [v0.1.4 release](https://github.com/slmonker/selflift-Avatar/releases/tag/v0.1.4-experimental)
 
 An independent experimental SelfLift branch for ComfyUI / MiniMax H3. It focuses on H3 audio-video latent masks, preserving source audio during sampling, and high-resolution spatial tiling / global-context memory saving. It registers separate node IDs, so it can coexist with the original SelfLift plugin.
 
-> **Experimental, unofficial project.** The current code has passed 94 CPU tests and two frontend suites with stubs. Earlier versions were exercised in the maintainer's H3 workflow; the new controls still need broader real-model and frontend testing. This is not a systematic benchmark of lip-sync accuracy, speed, or every model/plugin combination. Results can vary by character, audio, prompt, sampler, latent upscaler, and seed.
+> **Experimental, unofficial project.** The current code has passed 101 CPU tests (94 existing regressions + 7 Causal tests) and two frontend suites with stubs. Earlier versions were exercised in the maintainer's H3 workflow; the new controls still need broader real-model and frontend testing. This is not a systematic benchmark of lip-sync accuracy, speed, or every model/plugin combination. Results can vary by character, audio, prompt, sampler, latent upscaler, and seed.
+
+## Main-branch addition: built-in H3-Causal-Upsampler support (2026-12-28)
+
+`SelfLiftAvatarH3Sampler` and `SelfLiftAvatarH3SpatialAnchoredSampler` can now use
+[WillWu111/H3-Causal-Upsampler](https://github.com/WillWu111/H3-Causal-Upsampler) as
+SelfLift's internal learned latent lifter:
+
+- It is an upscaler option inside the existing nodes. No duplicate sampler node or node-ID change is introduced.
+- New optional widget `causal_chunk_size`: `5` for throughput, `1` for lower peak activation memory. LBH upscalers ignore it.
+- Causal only performs an exact **2× spatial lift**. Keep `lowres_scale=0.5`; other ratios raise a clear error.
+- Put weights in `ComfyUI/models/latent_upscale_models/H3-Causal-Upsampler/`. Weights are not bundled; see [the Causal Upsampler guide](docs/H3_CAUSAL_UPSAMPLER.md) for download and checksum.
+- **Compatibility:** when an LBH 3D checkpoint is installed, it remains the default `upscaler_model`; Causal is an explicit selection.
+- **Important:** the official Causal node consumes H3's normalized sampler latent directly, unlike LBH's extra `LATENTS_MEAN/STD` transform. This integration handles each convention separately; never apply LBH normalization to Causal.
+- Seven Causal tests were added; the existing 94 regressions and both frontend suites still pass. Full real-H3 quality A/B remains dependent on your footage and settings.
 
 ## Main-branch fix: long-clip latent upscaler frame-0 artifact (2026-10-25)
 
@@ -223,6 +237,10 @@ The original `comfyui-SelfLift` folder can remain installed; this project uses d
 
 The sampler uses the standard `sampler` and `sigmas` inputs. Use the standard Euler sampler with `s_churn=0`.
 
+`upscaler_model` supports the existing LBH 3D learned upscalers and H3-Causal-Upsampler
+(see above). `causal_chunk_size` only affects Causal; other upscalers ignore it. See the
+[Causal Upsampler guide](docs/H3_CAUSAL_UPSAMPLER.md) for input conventions, chunking and validation scope.
+
 ### Spatial tiling refinement
 
 `SelfLiftAvatarH3Sampler` now enables the full-frame low-resolution anchor, content-aware cut placement, and seam diagnostics automatically when `highres_tiling_mode=spatial`. Existing node inputs and defaults are preserved. The low-resolution SelfLift endpoint is added as an uncropped H3 video reference for every high-resolution strip; the implementation still generates the character and background together rather than compositing separate regions.
@@ -311,6 +329,7 @@ Run with the ComfyUI Python environment:
 
 ```bash
 python tests/test_avatar.py
+python tests/test_causal_upscaler.py
 ```
 
 Optional frontend callback checks (Node.js, no npm packages):
@@ -320,13 +339,15 @@ node tests/test_tiling_ui.mjs
 node tests/test_model_input_order.mjs
 ```
 
-The current suite contains 94 CPU tests covering AV packing, H3 audio scaling, full/partial masks, constant audio SolidMask conversion, native audio conditioning, two-stage sampling, automatic tile planning, tile stitching, complete-audio forwarding to every tile, invalid masked-tiling combinations, and the unmasked tiling path. The tests do not load a large H3 checkpoint or measure final video lip-sync quality.
+The current suite contains 101 CPU tests: 94 cover AV packing, H3 audio scaling, full/partial masks, constant audio SolidMask conversion, native audio conditioning, two-stage sampling, automatic tile planning, tile stitching, complete-audio forwarding to every tile, invalid masked-tiling combinations, and the unmasked tiling path; 7 cover Causal loading/routing/streaming semantics and compatible defaults (the real-weight load case skips if Causal weights are absent from the standard directory). The tests do not load a large H3 checkpoint or measure final video lip-sync or visual quality.
 
 ## Acknowledgements
 
 Special thanks to [Fish4AI](https://github.com/Fish4AI) and [comfyui-SelfLift-Fish](https://github.com/Fish4AI/comfyui-SelfLift-Fish). The global-context memory-saving implementation in this project, including `h3_global_tiling.py`, `h3_stream_attention.py`, `h3_ram_attention.py`, `h3_output_chunking.py`, and `h3_prepared_weights.py`, is adapted from Fish4AI's public work and integrated with selflift-Avatar's audio/video mask path. Thanks also to facok for the original comfyui-SelfLift and to the SelfLift paper authors.
 
 The full-frame spatial anchor, content-aware cut placement and seam-diagnostic direction were inspired by [hashu786/ComfyUI-Tessera](https://github.com/hashu786/ComfyUI-Tessera), especially its principle of anchoring every tile to the same ground truth and treating tile/seam diagnostics as first-class engineering signals. No Tessera code was copied into this project; the implementation here is adapted to SelfLift Avatar's per-step strip blending and H3 audio-video path.
+
+The built-in Causal support vendors `h3_causal/` from [WillWu111/H3-Causal-Upsampler](https://github.com/WillWu111/H3-Causal-Upsampler) (MIT). Its weights are distributed separately by [yunfengWu/H3_Causal_Upsampler](https://huggingface.co/yunfengWu/H3_Causal_Upsampler) (Apache-2.0 per the model card). The license texts are kept at the repository root and do not relicense SelfLift's own code.
 
 ## Source and licensing
 

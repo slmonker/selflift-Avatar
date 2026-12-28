@@ -99,9 +99,17 @@ class _StageTimer:
 def _upscaler_input():
     models = ["none"] + h3_upscaler.list_upscaler_models()
     h3_models = [name for name in models[1:] if "h3" in name.lower()]
-    default = h3_models[0] if h3_models else "none"
+    # Adding a Causal checkpoint must not silently change the default for
+    # existing LBH users. Prefer the established LBH 3D checkpoint when it is
+    # installed; Causal remains an explicit selection (or the fallback default
+    # for a new install that only has Causal weights).
+    lbh3d_models = [
+        name for name in h3_models
+        if "minimax_h3_latent_upscaler_3d" in os.path.basename(name.replace("\\", "/")).lower()
+    ]
+    default = lbh3d_models[0] if lbh3d_models else (h3_models[0] if h3_models else "none")
     return (models, {"default": default,
-                     "tooltip": "External H3 latent upscaler (models/latent_upscale_models). The first detected H3 model is selected by default; 'none' uses nearest-neighbor lifting."})
+                     "tooltip": "External H3 latent upscaler (models/latent_upscale_models). Supports the existing LBH 3D checkpoints and H3-Causal-Upsampler. LBH 3D remains the default when installed; 'none' uses nearest-neighbor lifting."})
 
 
 def _streams(samples):
@@ -550,6 +558,7 @@ class SelfLiftAvatarH3Sampler:
             "highres_tiling_mode": (["spatial", "global_stream", "global", "global_ram"], {"default": "spatial", "tooltip": "Memory-saving strategy. spatial: crop tiles with an automatic full-frame low-resolution anchor, content-aware cuts and seam diagnostics. global_stream: full-sequence context, GPU head groups, requires native SLA/sol-attn (VSA not adapted). global: full-sequence dense-compatible path; higher VRAM. global_ram: full-sequence host-RAM staging; slower. Global modes preserve the complete video/audio mask on the packed sequence."}),
             "highres_token_chunk": ("INT", {"default": 4096, "min": 128, "max": 16384, "step": 128, "tooltip": "Global modes only. Tokens per projection/feed-forward batch. Smaller batches usually save intermediate VRAM but add overhead. This is not a spatial tile or attention window."}),
             "highres_weight_cache_gb": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 64.0, "step": 0.5, "tooltip": "Global stream only. Resident DynamicVRAM weight-cache budget in GiB. Not total VRAM or system RAM. 0 keeps the automatic policy; it does not disable caching."}),
+            "causal_chunk_size": (["5", "1"], {"default": "5", "tooltip": "H3-Causal-Upsampler only: 5 latent frames per streaming chunk is faster; 1 minimizes peak activation memory. Ignored by LBH upscalers."}),
         }, "hidden": {"unique_id": "UNIQUE_ID"}}
 
     RETURN_TYPES = ("LATENT",)
@@ -560,7 +569,7 @@ class SelfLiftAvatarH3Sampler:
                transition_step, lowres_scale, rho, w_min, w_max, upscaler_model, high_res_model=None, highres_tiling=False,
                tiling_mode="auto", tiling_tiles=2, tiling_axis="auto",
                highres_tiling_mode="spatial", highres_token_chunk=4096,
-               highres_weight_cache_gb=4.0, unique_id=None):
+               highres_weight_cache_gb=4.0, unique_id=None, causal_chunk_size="5"):
         if rho == 0.0 and upscaler_model == "none":
             raise ValueError(
                 "SelfLift H3: rho=0 with upscaler_model=none disables both SelfLift-zero correction "
@@ -570,7 +579,8 @@ class SelfLiftAvatarH3Sampler:
         if upscaler_model != "none":
             if rho > 0.0 and w_max > 0.0:
                 logging.warning("SelfLift H3: rho > 0 with an external upscaler is a hybrid experiment; select upscaler_model=none to test the paper's SelfLift-zero direct route")
-            lifter = lambda z, hw: h3_upscaler.learned_latent_lift(z, hw, upscaler_model)
+            lifter = lambda z, hw: h3_upscaler.learned_latent_lift(
+                z, hw, upscaler_model, causal_chunk_size=causal_chunk_size)
         if not highres_tiling:
             summary = "OFF / 高分辨率省显存已关闭"
         elif highres_tiling_mode == "spatial":
@@ -674,7 +684,7 @@ class SelfLiftAvatarH3SpatialAnchoredSampler(SelfLiftAvatarH3Sampler):
                transition_step, lowres_scale, rho, w_min, w_max, upscaler_model, high_res_model=None,
                highres_tiling=True, tiling_mode="manual", tiling_tiles=2, tiling_axis="auto",
                spatial_anchor="lowres_global", tiling_overlap=6, highres_tiling_mode="spatial",
-               unique_id=None):
+               unique_id=None, causal_chunk_size="5"):
         if rho == 0.0 and upscaler_model == "none":
             raise ValueError(
                 "SelfLift H3: rho=0 with upscaler_model=none disables both SelfLift-zero correction "
@@ -690,7 +700,8 @@ class SelfLiftAvatarH3SpatialAnchoredSampler(SelfLiftAvatarH3Sampler):
                     "SelfLift H3: rho > 0 with an external upscaler is a hybrid experiment; "
                     "select upscaler_model=none to test the paper's SelfLift-zero direct route"
                 )
-            lifter = lambda z, hw: h3_upscaler.learned_latent_lift(z, hw, upscaler_model)
+            lifter = lambda z, hw: h3_upscaler.learned_latent_lift(
+                z, hw, upscaler_model, causal_chunk_size=causal_chunk_size)
 
         if not highres_tiling:
             summary = "OFF / 空间分块已关闭（全帧对照）"

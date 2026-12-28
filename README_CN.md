@@ -1,10 +1,28 @@
 # selflift-Avatar
 
-**开发版：`main`（全局上下文省显存 + 长视频 latent upscaler 修复）** · **已打包版本：`v0.1.4-experimental`** · [English README](README.md) · [更新记录](CHANGELOG.md) · [v0.1.4 发布页](https://github.com/slmonker/selflift-Avatar/releases/tag/v0.1.4-experimental)
+**开发版：`main`（H3-Causal-Upsampler 内置支持 + 全局上下文省显存 + 长视频 latent upscaler 修复）** · **已打包版本：`v0.1.4-experimental`** · [English README](README.md) · [更新记录](CHANGELOG.md) · [v0.1.4 发布页](https://github.com/slmonker/selflift-Avatar/releases/tag/v0.1.4-experimental)
 
 这是一个面向 ComfyUI / MiniMax H3 的 SelfLift 独立实验分支，重点处理 H3 音视频 latent 遮罩、采样过程中的原始音频保留，以及高分辨率空间分块 / 全局上下文省显存。它使用独立的节点 ID，可以和原版 SelfLift 共存。
 
-> **实验版本，非官方项目。** 当前代码已通过 94 项 CPU 测试和两套模拟前端测试。此前版本已在维护者的 H3 工作流中试用；新控件仍需更多真实模型与前端测试。尚未进行系统性的口型准确率、速度和所有模型/插件组合测试。不同角色、音频、提示词、采样器、latent upscaler 和 seed 可能产生不同结果。
+> **实验版本，非官方项目。** 当前代码已通过 101 项 CPU 测试（94 项原有回归 + 7 项 Causal）和两套模拟前端测试。此前版本已在维护者的 H3 工作流中试用；新控件仍需更多真实模型与前端测试。尚未进行系统性的口型准确率、速度和所有模型/插件组合测试。不同角色、音频、提示词、采样器、latent upscaler 和 seed 可能产生不同结果。
+
+## 主分支新增：内置 H3-Causal-Upsampler 支持（2026-12-28）
+
+`SelfLiftAvatarH3Sampler` 和 `SelfLiftAvatarH3SpatialAnchoredSampler` 现在可以直接把
+[WillWu111/H3-Causal-Upsampler](https://github.com/WillWu111/H3-Causal-Upsampler)
+作为 SelfLift 内部的 learned latent lifter：
+
+- 它是在原有节点内部按需选择的 upscaler，**没有新增重复采样器节点，也不改变节点 ID**。
+- 新增可选控件 `causal_chunk_size`：`5` 为吞吐优先，`1` 为更低峰值显存；LBH 会忽略它。
+- Causal 只支持精确 **2× 空间 lift**；请使用 `lowres_scale=0.5`，尺寸不匹配会明确报错。
+- Causal 权重放在 `ComfyUI/models/latent_upscale_models/H3-Causal-Upsampler/`。
+  权重不随仓库分发，需从 Hugging Face 另下，下载与校验方法见
+  [内置 Causal Upsampler 说明](docs/H3_CAUSAL_UPSAMPLER_CN.md)。
+- **兼容性：**已有 LBH 3D 权重时，默认 `upscaler_model` 仍是 LBH 3D；Causal 是显式选择项。
+- **重要：**Causal 官方节点直接消费 H3 sampler 的 normalized latent；它和 LBH 的额外
+  `LATENTS_MEAN/STD` 变换不同。集成代码已分别处理，不要给 Causal 再套 LBH 归一化。
+- 新增 7 项 Causal 测试；原有 94 项回归与两套前端测试继续通过。完整的真实 H3 画质 A/B
+  仍需按你的素材验证。
 
 ## 主分支修复：长视频 latent upscaler 首帧伪影（2026-10-25）
 
@@ -219,6 +237,10 @@ git pull --ff-only
 
 采样器使用标准的 `sampler` 和 `sigmas` 输入。请使用标准 Euler，并保持 `s_churn=0`。
 
+`upscaler_model` 支持仓库原有的 LBH 3D 学习型 upscaler，以及
+H3-Causal-Upsampler（见上）。`causal_chunk_size` 只作用于 Causal，其余 upscaler 会忽略。
+详见 [Causal Upsampler 使用、输入约定与验证范围](docs/H3_CAUSAL_UPSAMPLER_CN.md)。
+
 ## 测试节点：空间分块 + 全帧低清锚定
 
 `SelfLiftAvatarH3Sampler` 的 `spatial` 模式现已默认启用全帧低清锚定、内容感知切线和接缝诊断；节点接口和已有参数保持不变。
@@ -319,6 +341,7 @@ H3 视频 latent ───────────────→ 合并 AV late
 
 ```bash
 python tests/test_avatar.py
+python tests/test_causal_upscaler.py
 ```
 
 可选前端回调测试（需要 Node.js，无需安装 npm 包）：
@@ -328,13 +351,16 @@ node tests/test_tiling_ui.mjs
 node tests/test_model_input_order.mjs
 ```
 
-当前共有 94 项 CPU 测试，覆盖音视频打包、H3 音频尺度、全量/局部遮罩、恒定音频 SolidMask 转换、原生音频条件、两阶段采样、自动分块规划、分块拼接、每个分块获得完整音频、非法遮罩组合和无遮罩分块路径。测试不会加载大型 H3 权重，也不衡量最终视频的口型质量。
+当前共有 101 项 CPU 测试：94 项覆盖音视频打包、H3 音频尺度、全量/局部遮罩、恒定音频 SolidMask 转换、原生音频条件、两阶段采样、自动分块规划、分块拼接、每个分块获得完整音频、非法遮罩组合和无遮罩分块路径；7 项覆盖 Causal 加载/路由/流式语义和兼容默认值（真实 Causal 权重不在标准目录时该项自动跳过）。测试不会加载大型 H3 主模型，也不衡量最终视频的口型或画质。
 
 ## 致谢
 
 感谢 [Fish4AI](https://github.com/Fish4AI) 的 [comfyui-SelfLift-Fish](https://github.com/Fish4AI/comfyui-SelfLift-Fish)。本项目的全局上下文省显存实现，包括 `h3_global_tiling.py`、`h3_stream_attention.py`、`h3_ram_attention.py`、`h3_output_chunking.py`、`h3_prepared_weights.py`，基于 Fish4AI 的公开工作移植并适配到 selflift-Avatar 的音频/视频 mask 路径。也感谢 facok 的原版 comfyui-SelfLift 和 SelfLift 论文作者。
 
 空间分块的全帧低清锚定、内容感知切线和接缝诊断方向受到 [hashu786/ComfyUI-Tessera](https://github.com/hashu786/ComfyUI-Tessera) 的启发，尤其是“每个 tile 都锚定同一份全局真相”和“把 tile/接缝诊断作为一等工程信号”的思路。本项目没有复制 Tessera 代码；实现已适配 SelfLift Avatar 的逐步条带融合和 H3 音视频路径。
+
+内置 Causal 支持中的 `h3_causal/` 派生自 [WillWu111/H3-Causal-Upsampler](https://github.com/WillWu111/H3-Causal-Upsampler)（MIT），权重由
+[yunfengWu/H3_Causal_Upsampler](https://huggingface.co/yunfengWu/H3_Causal_Upsampler) 单独分发（模型卡声明 Apache-2.0）。许可文本随仓库保存在项目根目录，不属于 SelfLift 自有代码。
 
 ## 来源与许可
 

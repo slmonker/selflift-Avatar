@@ -1,4 +1,4 @@
-"""Learned latent-space lifter for MiniMax H3 (3D-conv upscaler).
+"""Learned latent-space lifter for MiniMax H3.
 
 Bundles the inference architecture of the Minimax H3 Latent Upscaler
 (LBH-123-AI/Minimax_h3_latent_Upscaler, architecture drawing on the LTX 2.3
@@ -6,10 +6,15 @@ spatial upscaler) as an optional experimental replacement for SelfLift-zero's
 nearest-neighbor latent lift. This external model is not the SelfLift-rich
 lifter described by the paper. The checkpoint is expected under
 ComfyUI/models/latent_upscale_models/.
+
+Also understands WillWu111/H3-Causal-Upsampler. That model has a different
+architecture from the LBH upscalers, so it is routed to its own streaming
+lifter below instead of being passed to LatentResizer3D.
 """
 
 import logging
 import os
+from contextlib import nullcontext
 
 import torch
 import torch.nn as nn
@@ -22,6 +27,7 @@ import folder_paths
 from comfy.ldm.minimax.vae import LATENTS_MEAN, LATENTS_STD
 
 from .diagnostics import log_memory
+from .h3_causal import CausalVideoLatentResizer
 
 _FOLDER = "latent_upscale_models"
 
@@ -255,6 +261,39 @@ class LatentResizer3D(nn.Module):
 _model_cache = {}
 
 
+def _is_causal_state_dict(state_dict):
+    return isinstance(state_dict, dict) and {
+        "resizer.conv_in.weight", "temporal_blocks.0.dwconv.weight"
+    }.issubset(state_dict.keys())
+
+
+def _load_causal_model(model_name, state_dict, device):
+    """Load H3-Causal-Upsampler into ComfyUI's model cache.
+
+    The upstream loader builds its fixed 640-channel / 12-block architecture
+    from FP32 weights. Keep those weights FP32; BF16 autocast is applied only
+    during inference, matching the upstream ComfyUI node.
+    """
+    if not _is_causal_state_dict(state_dict):
+        raise ValueError(
+            f"SelfLift: {model_name} was detected as H3-Causal-Upsampler but its "
+            "checkpoint does not contain the Causal resizer/temporal weights"
+        )
+    try:
+        model = CausalVideoLatentResizer()
+        model.load_state_dict(state_dict, strict=True)
+    except Exception as exc:
+        raise ValueError(
+            f"SelfLift: failed to load H3-Causal-Upsampler weights from {model_name}: {exc}"
+        ) from exc
+    model = model.eval().requires_grad_(False)
+    patcher = comfy.model_patcher.CoreModelPatcher(
+        model, load_device=device,
+        offload_device=comfy.model_management.unet_offload_device())
+    _model_cache[(model_name, str(device))] = patcher
+    return patcher
+
+
 def list_upscaler_models():
     try:
         paths = folder_paths.get_folder_paths(_FOLDER)
@@ -333,6 +372,12 @@ def _load_model(model_name, device):
     sd = comfy.utils.load_torch_file(path)
     if isinstance(sd, dict) and 'model' in sd:
         sd = sd['model']
+    if isinstance(sd, dict) and 'state_dict' in sd:
+        sd = sd['state_dict']
+    # Detect by weight keys, not filename: Causal checkpoints may be renamed
+    # or placed in a subfolder. Never pass them to the LBH loader.
+    if _is_causal_state_dict(sd):
+        return _load_causal_model(model_name, sd, device)
     if any(k.startswith("upscaler.") for k in sd):
         sd = {k[len("upscaler."):]: v for k, v in sd.items() if k.startswith("upscaler.")}
     sd = _normalize_checkpoint_dtype(sd)
@@ -361,10 +406,94 @@ def _inference_memory_required(model, z0_low, out_hw):
     return feature_elements * model.conv_in.weight.element_size() * 8
 
 
-def learned_latent_lift(z0_low, out_hw, model_name, device=None):
+def _causal_memory_required(model, z0_low, out_hw, chunk_size):
+    """Conservative planning estimate for the streaming Causal upscaler."""
+    frames = min(int(z0_low.shape[2]), int(chunk_size))
+    H, W = out_hw
+    feature_elements = z0_low.shape[0] * frames * model.resizer.conv_in.out_channels * H * W
+    weights = comfy.model_management.module_size(model)
+    workspace = feature_elements * model.resizer.conv_in.weight.element_size() * 12
+    return weights + workspace
+
+
+def _causal_latent_lift(model, z0_low, out_hw, model_name, causal_chunk_size="5"):
+    """Lift normalized H3 sampler latents through H3-Causal-Upsampler.
+
+    Causal Upsampler works directly on ComfyUI's normalized H3 sampler latent
+    and is strictly 2x spatially. SelfLift's latent_format.process_out is a
+    no-op for H3, so z0_low is already in that space. Do NOT apply the legacy
+    LBH mean/std transform here: the official Causal node does not apply it
+    either. A fresh StreamState is created by every call to
+    forward_chunk(..., state=None), so generations never share history.
+    """
+    try:
+        chunk_size = int(causal_chunk_size)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("SelfLift: causal_chunk_size must be 1 or 5") from exc
+    if chunk_size not in (1, 5):
+        raise ValueError("SelfLift: causal_chunk_size must be 1 or 5")
+    H, W = out_hw
+    h, w = z0_low.shape[-2], z0_low.shape[-1]
+    if (H, W) != (2 * h, 2 * w):
+        raise ValueError(
+            "SelfLift H3-Causal-Upsampler requires an exact 2x spatial lift. "
+            f"Received low latent {(h, w)} -> target {(H, W)}. Use lowres_scale=0.5 "
+            "with even latent dimensions (or choose a non-Causal upscaler)."
+        )
+    if z0_low.ndim != 5 or z0_low.shape[1] != 24:
+        raise ValueError(
+            "SelfLift H3-Causal-Upsampler expects H3 video latent [B,24,T,H,W]; "
+            f"received {tuple(z0_low.shape)}"
+        )
+
+    device = model.resizer.conv_in.weight.device
+    mm = comfy.model_management
+    bf16 = (
+        device.type in ("cuda", "npu")
+        and hasattr(mm, "should_use_bf16")
+        and bool(mm.should_use_bf16(device))
+    )
+    compute_dtype = torch.bfloat16 if bf16 else torch.float32
+    precision = torch.autocast(device.type, dtype=torch.bfloat16) if bf16 else nullcontext()
+    intermediate = mm.intermediate_device()
+    length = z0_low.shape[2]
+    output = torch.empty(
+        (z0_low.shape[0], z0_low.shape[1], length, H, W),
+        dtype=torch.float32, device=intermediate,
+    )
+    logging.info(
+        "[SelfLift Causal upscaler] model=%s input=%s target_hw=%s batch=%d frames=%d "
+        "chunk_size=%d autocast=%s dtype=%s",
+        model_name, tuple(z0_low.shape), (H, W), z0_low.shape[0], length,
+        chunk_size, "bf16" if bf16 else "off", compute_dtype,
+    )
+    try:
+        state = None
+        offset = 0
+        with torch.no_grad(), precision:
+            for chunk in z0_low.split(chunk_size, dim=2):
+                x = chunk.to(device=device, dtype=compute_dtype).contiguous()
+                y, state = model.forward_chunk(x, state)
+                end = offset + y.shape[2]
+                output[:, :, offset:end].copy_(y.float().to(device=intermediate))
+                offset = end
+                del x, y
+        if offset != length:
+            raise RuntimeError(
+                f"SelfLift H3-Causal-Upsampler produced {offset} latent frames; expected {length}"
+            )
+    finally:
+        state = None
+    log_memory("Causal upscaler end", device)
+    return output
+
+
+def learned_latent_lift(z0_low, out_hw, model_name, device=None, causal_chunk_size="5"):
     """2D/3D learned upsample of the low-res clean endpoint to the target latent size.
 
     z0_low: [B, 24, T, h, w] H3 video latent in VAE space. Returns [B, 24, T, H, W].
+    causal_chunk_size only affects H3-Causal-Upsampler: 5 is faster, 1 uses
+    less peak memory. Legacy 3D-conv upscalers ignore it.
     """
     H, W = out_hw
     if device is None:
@@ -375,6 +504,13 @@ def learned_latent_lift(z0_low, out_hw, model_name, device=None):
     log_memory("upscaler before_load", device)
     patcher = _load_model(model_name, device)
     model = patcher.model
+    if isinstance(model, CausalVideoLatentResizer):
+        causal_chunk_size = causal_chunk_size if causal_chunk_size is not None else "5"
+        H, W = out_hw
+        memory_required = _causal_memory_required(model, z0_low, (H, W), causal_chunk_size)
+        comfy.model_management.load_models_gpu([patcher], memory_required=memory_required)
+        log_memory("upscaler after_load", device)
+        return _causal_latent_lift(model, z0_low, out_hw, model_name, causal_chunk_size=causal_chunk_size)
     memory_required = _inference_memory_required(model, z0_low, (H, W))
     length = z0_low.shape[2]
     chunk, overlap = model.temporal_chunk_settings()
