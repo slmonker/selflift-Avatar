@@ -9,6 +9,7 @@ const SPATIAL_CONTROLS = new Set([
     "tiling_mode", "tiling_tiles", "tiling_axis", "tiling_overlap", "spatial_anchor",
 ]);
 const GLOBAL_CONTROLS = new Set(["highres_token_chunk", "highres_weight_cache_gb"]);
+const CAUSAL_CONTROLS = new Set(["causal_chunk_size", "causal_strength", "causal_high_freq_suppression"]);
 const MODE_LABELS = {
     spatial: "Spatial tiling (legacy)",
     global_stream: "Global stream (recommended)",
@@ -157,8 +158,13 @@ function setHidden(widget, hidden) {
 function refreshVisibility(node) {
     const on = memoryEnabled(node);
     const m = memoryMode(node);
+    const model = String(read(node, "upscaler_model", "none")).replaceAll("\\", "/").toLowerCase();
+    const external = node.inputs?.some((slot) => slot.name === "upscaler_model" && slot.link != null);
+    // A renamed checkpoint can only be identified by the loader.
+    const showCausal = external || (model !== "none" && !model.split("/").pop().includes("minimax_h3_latent_upscaler_3d"));
     for (const widget of node.widgets || []) {
-        if (!CONTROL_NAMES.has(widget.name) || widget.name === "highres_tiling") continue;
+        const causal = CAUSAL_CONTROLS.has(widget.name);
+        if (!causal && (!CONTROL_NAMES.has(widget.name) || widget.name === "highres_tiling")) continue;
         // Converted widget inputs are owned by ComfyUI; do not alter their visibility.
         if (String(widget.type).startsWith("converted-widget")) continue;
         const linked = node.inputs?.some((slot) => slot.widget?.name === widget.name && slot.link != null);
@@ -167,7 +173,8 @@ function refreshVisibility(node) {
             continue;
         }
         let hidden = false;
-        if (!on) hidden = true;
+        if (causal) hidden = !showCausal;
+        else if (!on) hidden = true;
         else if (m === "spatial") hidden = GLOBAL_CONTROLS.has(widget.name);
         else {
             hidden = SPATIAL_CONTROLS.has(widget.name)
@@ -229,7 +236,7 @@ app.registerExtension({
                 if (widget.name === "highres_tiling_mode" && widget.options) {
                     widget.options.getOptionLabel = (value) => MODE_LABELS[value] ?? value;
                 }
-                if (!CONTROL_NAMES.has(widget.name)) continue;
+                if (!CONTROL_NAMES.has(widget.name) && widget.name !== "upscaler_model") continue;
                 const callback = widget.callback;
                 const node = this;
                 widget.callback = function () {
@@ -246,6 +253,16 @@ app.registerExtension({
         const configured = nodeType.prototype.onConfigure;
         nodeType.prototype.onConfigure = function () {
             const result = configured?.apply(this, arguments);
+            // Older workflows serialized empty status widgets after the last setting.
+            const values = arguments[0]?.widgets_values;
+            for (const name of ["causal_strength", "causal_high_freq_suppression"]) {
+                const index = this.widgets.findIndex((w) => w.name === name);
+                if (index < 0) continue;
+                const widget = this.widgets[index];
+                if (widget.value === "" || widget.value == null || values?.[index] === "") {
+                    widget.value = nodeData.input.optional[name][1].default;
+                }
+            }
             display(this);
             return result;
         };

@@ -71,6 +71,30 @@ Add the normal `SelfLiftAvatarH3Sampler` (recommended) or the
    `lowres_scale=0.5`. Keep your models, references, and sigma schedule unchanged and run a
    short same-seed A/B against your existing LBH checkpoint before longer renders.
 
+<a id="causal-detail"></a>
+
+### Causal detail controls and limits
+
+Both H3 video samplers apply these experimental settings during the resolution transition, before optional pixel anchoring and high-resolution re-noising. Workflows that omit them use the defaults.
+
+| Control | Range and step | Default | Effect |
+| --- | --- | --- | --- |
+| `causal_strength` | 0–1 in 0.05 steps | 1.00 | Scales the full difference between Causal and a bilinear lift. At 0 the network forward is skipped and suppression has no effect. The checkpoint still loads and the exact 2× requirement still applies. |
+| `causal_high_freq_suppression` | 0–1 in 0.05 steps | 0.00 | Blends the original difference with a smoothed version. At 0 the difference stays intact. At 1 the entire difference gets one smoothing pass. |
+
+**Tuning**
+
+Keep the reference, final H3 prompt after any automatic expansion, seed, transition step and sigma schedule fixed.
+Start at `1.00 / 0.00` (strength / suppression). Raise suppression alone to `0.30`. If texture still looks excessive, lower strength to `0.85`.
+Compare dark areas, hair and lettering at the same timestamp. Reduce suppression first if edges soften. These are trial settings with no validated quality gain.
+Reset to `1.00 / 0.00` to bypass both adjustments. Select an LBH checkpoint for an LBH comparison.
+
+**Scope**
+
+- Each video latent frame uses a bilinear baseline. The filter smooths the difference between Causal and that baseline with a 3×3 binomial kernel and replicated borders. Suppression blends the two residuals. Strength scales the result before adding it back to the baseline. The controls never mix frames or process audio.
+- Smoothing can attenuate real texture along with artifacts. It cannot distinguish dust or snow from other scene elements. Diagonal lines or flicker introduced during later sampling or VAE decoding may persist. Check the expanded prompt if you see excessive particles.
+- `causal_chunk_size` tunes throughput and memory use. LBH and `none` ignore all Causal options. The UI hides them for standard LBH filenames. Renamed files or linked selectors may still show the controls. The loaded weights determine whether they apply.
+
 ### Default-selection compatibility
 
 When both an LBH 3D checkpoint and Causal are installed, `upscaler_model` still prefers the
@@ -97,15 +121,15 @@ existing H3 audio-video path; Causal receives only the 24-channel video latent.
   `(x - LATENTS_MEAN) / LATENTS_STD` before inference and reverse it afterwards. The official
   Causal node directly consumes ComfyUI's normalized H3 sampler latent. H3's
   `latent_format.process_out` is the identity, so SelfLift's `z0_low` is already in that domain.
-  This integration passes `z0_low` directly to Causal and returns its FP32 result directly.
+  This integration passes `z0_low` directly to Causal and returns its FP32 result directly at the defaults.
   An extra LBH-style transform distorts the input and causes washed-out brightness, color
   blocks, and damaged detail.
 - Weights stay FP32. On CUDA/NPU with ComfyUI's BF16 policy enabled, inference uses
   `torch.autocast(..., bfloat16)` like the upstream Causal node. Output is accumulated on
   ComfyUI's intermediate device.
 - Each call starts with a fresh `StreamState`; temporal history never crosses calls or shots.
-  `causal_chunk_size` changes throughput/peak memory, not causality: each output frame depends
-  only on the current and previous four latent frames.
+  `causal_chunk_size` controls throughput and peak memory. Each temporal convolution site caches
+  features from four previous latent frames.
 - The model is cached through ComfyUI's `CoreModelPatcher` and scheduled via
   `load_models_gpu` with a chunk-aware memory estimate.
 
@@ -117,7 +141,7 @@ official Causal forward for chunk sizes 5 and 1, state reset, exact-2×/channel 
 automatic routing, backward-compatible defaults, and strict loading of the real 182,140,312
 parameter checkpoint when present in `models/latent_upscale_models`.
 
-The existing 94 CPU regression tests and both stub-frontend suites still pass. Real weights also
+The version before these detail controls passed 94 CPU regressions and both stub-frontend suites. Real weights also
 passed CPU and RTX 5090 D BF16-autocast smoke forwards during development. A full H3 video
 sampling run is not a repository test because it needs the large H3 stack and specific hardware.
 

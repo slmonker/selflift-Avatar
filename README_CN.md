@@ -4,7 +4,7 @@
 
 这是一个面向 ComfyUI / MiniMax H3 的 SelfLift 独立实验分支，重点处理 H3 音视频 latent 遮罩、采样过程中的原始音频保留，以及高分辨率空间分块 / 全局上下文省显存。它使用独立的节点 ID，可以和原版 SelfLift 共存。
 
-> **实验版本，非官方项目。** 当前代码已通过 101 项 CPU 测试（94 项原有回归 + 7 项 Causal）和两套模拟前端测试。此前版本已在维护者的 H3 工作流中试用；新控件仍需更多真实模型与前端测试。尚未进行系统性的口型准确率、速度和所有模型/插件组合测试。不同角色、音频、提示词、采样器、latent upscaler 和 seed 可能产生不同结果。
+> **实验版本，非官方项目。** 加入细节控件前的版本已通过 101 项 CPU 测试（94 项原有回归 + 7 项 Causal）和两套模拟前端测试。此前版本已在维护者的 H3 工作流中试用；新控件仍需更多真实模型与前端测试。尚未进行系统性的口型准确率、速度和所有模型/插件组合测试。不同角色、音频、提示词、采样器、latent upscaler 和 seed 可能产生不同结果。
 
 ## 主分支新增：内置 H3-Causal-Upsampler 支持（2026-12-28）
 
@@ -21,8 +21,20 @@
 - **兼容性：**已有 LBH 3D 权重时，默认 `upscaler_model` 仍是 LBH 3D；Causal 是显式选择项。
 - **重要：**Causal 官方节点直接消费 H3 sampler 的 normalized latent；它和 LBH 的额外
   `LATENTS_MEAN/STD` 变换不同。集成代码已分别处理，不要给 Causal 再套 LBH 归一化。
-- 新增 7 项 Causal 测试；原有 94 项回归与两套前端测试继续通过。完整的真实 H3 画质 A/B
-  仍需按你的素材验证。
+- 新增细节控件的画质效果尚未验证，建议先用短片对比。
+
+### Causal 细节控制
+
+更新 `main` 后重启 ComfyUI 并刷新页面。选择 Causal 权重即可调节以下参数。LBH 和 `none` 忽略这两项。
+
+| 参数 | 范围 | 默认值 | 用法 |
+| --- | --- | --- | --- |
+| `causal_strength` | 0–1 | 1.00 | 调低可减弱 Causal 对双线性放大结果的改动。设为 0 时仅用双线性放大。 |
+| `causal_high_freq_suppression` | 0–1 | 0.00 | 调高可逐帧平滑 Causal 新增的细密纹理。0 关闭平滑。 |
+
+先保留默认值作对照。若细纹太重，试 `1.00 / 0.30`，再试 `0.85 / 0.30`（强度 / 高频抑制）。
+过强的平滑会损失发丝、文字和金属表面细节，也无法保证去掉斜纹或漂浮颗粒。
+[调参方法与局限性](docs/H3_CAUSAL_UPSAMPLER_CN.md#causal-detail)
 
 ### 模型链接与原作者致谢
 
@@ -136,7 +148,7 @@
 - 检测到 TST 或其他 attention override 时，`global_stream` / `global_ram` 会自动回退到“全序列 dense attention + 分块 MLP”，保留 override，但显存占用更高。
 - 如果 override 只是 ComfyUI 的 `Model Attention Backend`（例如 comfy kitchen attention），全序列回退会移除这个后端选择，改用默认 PyTorch attention，避免长序列下后端不兼容导致异常噪点。TST / Motion Context 等真正改变 attention 语义的 override 不会被移除。
 - 节点状态栏会显示实际模式、token chunk、回退原因和显存估算；这些数字是估算值，不是实测峰值。
-- 当前代码通过 94 项 CPU 测试及两套模拟前端测试；真实 H3 模型的质量、速度和显存峰值仍需按工作流做 A/B。
+- 此前分块功能更新时通过了 94 项 CPU 测试及两套模拟前端测试；真实 H3 模型的质量、速度和显存峰值仍需按工作流做 A/B。
 
 ## 历史升级：v0.1.4
 
@@ -254,7 +266,7 @@ git pull --ff-only
 采样器使用标准的 `sampler` 和 `sigmas` 输入。请使用标准 Euler，并保持 `s_churn=0`。
 
 `upscaler_model` 支持仓库原有的 LBH 3D 学习型 upscaler，以及
-H3-Causal-Upsampler（见上）。`causal_chunk_size` 只作用于 Causal，其余 upscaler 会忽略。
+H3-Causal-Upsampler（见上）。三个 `causal_*` 参数只作用于 Causal，其余 upscaler 会忽略。
 详见 [Causal Upsampler 使用、输入约定与验证范围](docs/H3_CAUSAL_UPSAMPLER_CN.md)。
 
 ## 测试节点：空间分块 + 全帧低清锚定

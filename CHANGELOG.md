@@ -1,5 +1,11 @@
 # Changelog
 
+## Main branch — Causal detail controls
+
+- Add `causal_strength` (1.0) and `causal_high_freq_suppression` (0.0) to both H3 video samplers. Defaults preserve the original Causal lift. Standard LBH models and `none` ignore both settings.
+- Keep existing widget positions and restore defaults for blank status entries in older workflows. The loader identifies the actual model by its weights.
+- Document the experimental controls, texture trade-offs and limits in [English](docs/H3_CAUSAL_UPSAMPLER.md#causal-detail) and [中文](docs/H3_CAUSAL_UPSAMPLER_CN.md#causal-detail).
+
 ## Main branch — 2026-12-28
 
 - Add built-in **H3-Causal-Upsampler** support to the existing `SelfLiftAvatarH3Sampler` and `SelfLiftAvatarH3SpatialAnchoredSampler` nodes. Select `H3-Causal-Upsampler/model.safetensors` in `upscaler_model`; no duplicate node or node-ID change is required.

@@ -416,7 +416,29 @@ def _causal_memory_required(model, z0_low, out_hw, chunk_size):
     return weights + workspace
 
 
-def _causal_latent_lift(model, z0_low, out_hw, model_name, causal_chunk_size="5"):
+def _causal_bilinear(chunk, out_hw):
+    # Treat each frame as independent channels so neither operation mixes time.
+    return F.interpolate(chunk.float().flatten(1, 2), size=out_hw, mode="bilinear",
+                         align_corners=False).unflatten(1, chunk.shape[1:3])
+
+
+def _causal_detail_mix(chunk, prediction, strength, suppression):
+    if strength == 1.0 and suppression == 0.0:
+        return prediction
+    base = _causal_bilinear(chunk, prediction.shape[-2:])
+    if suppression == 0.0:
+        return torch.lerp(base, prediction, strength)
+
+    residual = prediction - base
+    # Two stride-one box filters give a 3x3 binomial low-pass with replicated edges.
+    padded = F.pad(residual.flatten(1, 2), (1, 1, 1, 1), mode="replicate")
+    smooth = F.avg_pool2d(F.avg_pool2d(padded, 2, stride=1), 2, stride=1)
+    detail = torch.lerp(residual, smooth.reshape_as(residual), suppression)
+    return base.add_(detail, alpha=strength)
+
+
+def _causal_latent_lift(model, z0_low, out_hw, model_name, causal_chunk_size="5",
+                        causal_strength=1.0, causal_high_freq_suppression=0.0):
     """Lift normalized H3 sampler latents through H3-Causal-Upsampler.
 
     Causal Upsampler works directly on ComfyUI's normalized H3 sampler latent
@@ -463,21 +485,28 @@ def _causal_latent_lift(model, z0_low, out_hw, model_name, causal_chunk_size="5"
     )
     logging.info(
         "[SelfLift Causal upscaler] model=%s input=%s target_hw=%s batch=%d frames=%d "
-        "chunk_size=%d autocast=%s dtype=%s",
+        "chunk_size=%d autocast=%s dtype=%s causal_strength=%.3f causal_high_freq_suppression=%.3f",
         model_name, tuple(z0_low.shape), (H, W), z0_low.shape[0], length,
         chunk_size, "bf16" if bf16 else "off", compute_dtype,
+        causal_strength, causal_high_freq_suppression,
     )
     try:
         state = None
         offset = 0
         with torch.no_grad(), precision:
             for chunk in z0_low.split(chunk_size, dim=2):
-                x = chunk.to(device=device, dtype=compute_dtype).contiguous()
-                y, state = model.forward_chunk(x, state)
+                chunk = chunk.to(device=device, dtype=torch.float32)
+                if causal_strength == 0.0:
+                    y = _causal_bilinear(chunk, (H, W))
+                else:
+                    x = chunk.to(dtype=compute_dtype).contiguous()
+                    y, state = model.forward_chunk(x, state)
+                    del x
+                    y = _causal_detail_mix(chunk, y.float(), causal_strength, causal_high_freq_suppression)
                 end = offset + y.shape[2]
-                output[:, :, offset:end].copy_(y.float().to(device=intermediate))
+                output[:, :, offset:end].copy_(y.to(device=intermediate))
                 offset = end
-                del x, y
+                del y
         if offset != length:
             raise RuntimeError(
                 f"SelfLift H3-Causal-Upsampler produced {offset} latent frames; expected {length}"
@@ -488,12 +517,13 @@ def _causal_latent_lift(model, z0_low, out_hw, model_name, causal_chunk_size="5"
     return output
 
 
-def learned_latent_lift(z0_low, out_hw, model_name, device=None, causal_chunk_size="5"):
+def learned_latent_lift(z0_low, out_hw, model_name, device=None, causal_chunk_size="5",
+                        causal_strength=1.0, causal_high_freq_suppression=0.0):
     """2D/3D learned upsample of the low-res clean endpoint to the target latent size.
 
     z0_low: [B, 24, T, h, w] H3 video latent in VAE space. Returns [B, 24, T, H, W].
     causal_chunk_size only affects H3-Causal-Upsampler: 5 is faster, 1 uses
-    less peak memory. Legacy 3D-conv upscalers ignore it.
+    less peak memory. Legacy 3D-conv upscalers ignore all causal_* options.
     """
     H, W = out_hw
     if device is None:
@@ -510,7 +540,10 @@ def learned_latent_lift(z0_low, out_hw, model_name, device=None, causal_chunk_si
         memory_required = _causal_memory_required(model, z0_low, (H, W), causal_chunk_size)
         comfy.model_management.load_models_gpu([patcher], memory_required=memory_required)
         log_memory("upscaler after_load", device)
-        return _causal_latent_lift(model, z0_low, out_hw, model_name, causal_chunk_size=causal_chunk_size)
+        return _causal_latent_lift(
+            model, z0_low, out_hw, model_name, causal_chunk_size=causal_chunk_size,
+            causal_strength=causal_strength, causal_high_freq_suppression=causal_high_freq_suppression,
+        )
     memory_required = _inference_memory_required(model, z0_low, (H, W))
     length = z0_low.shape[2]
     chunk, overlap = model.temporal_chunk_settings()

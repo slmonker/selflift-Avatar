@@ -559,6 +559,10 @@ class SelfLiftAvatarH3Sampler:
             "highres_token_chunk": ("INT", {"default": 4096, "min": 128, "max": 16384, "step": 128, "tooltip": "Global modes only. Tokens per projection/feed-forward batch. Smaller batches usually save intermediate VRAM but add overhead. This is not a spatial tile or attention window."}),
             "highres_weight_cache_gb": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 64.0, "step": 0.5, "tooltip": "Global stream only. Resident DynamicVRAM weight-cache budget in GiB. Not total VRAM or system RAM. 0 keeps the automatic policy; it does not disable caching."}),
             "causal_chunk_size": (["5", "1"], {"default": "5", "tooltip": "H3-Causal-Upsampler only: 5 latent frames per streaming chunk is faster; 1 minimizes peak activation memory. Ignored by LBH upscalers."}),
+            "causal_strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05,
+                "tooltip": "仅 Causal 生效。1 保留原输出，0 使用双线性放大。Causal only. 1 keeps the original output, 0 uses bilinear interpolation."}),
+            "causal_high_freq_suppression": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05,
+                "tooltip": "仅 Causal 生效。0 关闭，过高可能损失纹理。Causal only. Smooth the spatial residual per frame. 0 disables smoothing. High values can soften texture."}),
         }, "hidden": {"unique_id": "UNIQUE_ID"}}
 
     RETURN_TYPES = ("LATENT",)
@@ -569,7 +573,8 @@ class SelfLiftAvatarH3Sampler:
                transition_step, lowres_scale, rho, w_min, w_max, upscaler_model, high_res_model=None, highres_tiling=False,
                tiling_mode="auto", tiling_tiles=2, tiling_axis="auto",
                highres_tiling_mode="spatial", highres_token_chunk=4096,
-               highres_weight_cache_gb=4.0, unique_id=None, causal_chunk_size="5"):
+               highres_weight_cache_gb=4.0, unique_id=None, causal_chunk_size="5",
+               causal_strength=1.0, causal_high_freq_suppression=0.0):
         if rho == 0.0 and upscaler_model == "none":
             raise ValueError(
                 "SelfLift H3: rho=0 with upscaler_model=none disables both SelfLift-zero correction "
@@ -580,7 +585,8 @@ class SelfLiftAvatarH3Sampler:
             if rho > 0.0 and w_max > 0.0:
                 logging.warning("SelfLift H3: rho > 0 with an external upscaler is a hybrid experiment; select upscaler_model=none to test the paper's SelfLift-zero direct route")
             lifter = lambda z, hw: h3_upscaler.learned_latent_lift(
-                z, hw, upscaler_model, causal_chunk_size=causal_chunk_size)
+                z, hw, upscaler_model, causal_chunk_size=causal_chunk_size,
+                causal_strength=causal_strength, causal_high_freq_suppression=causal_high_freq_suppression)
         if not highres_tiling:
             summary = "OFF / 高分辨率省显存已关闭"
         elif highres_tiling_mode == "spatial":
@@ -678,13 +684,17 @@ class SelfLiftAvatarH3SpatialAnchoredSampler(SelfLiftAvatarH3Sampler):
         })
         optional.pop("highres_token_chunk", None)
         optional.pop("highres_weight_cache_gb", None)
+        # Keep the existing overlap and anchor positions in saved workflows.
+        for name in ("causal_strength", "causal_high_freq_suppression"):
+            optional[name] = optional.pop(name)
         return schema
 
     def sample(self, low_res_model, positive, negative, vae, latent_image, sampler, sigmas, seed, cfg,
                transition_step, lowres_scale, rho, w_min, w_max, upscaler_model, high_res_model=None,
                highres_tiling=True, tiling_mode="manual", tiling_tiles=2, tiling_axis="auto",
                spatial_anchor="lowres_global", tiling_overlap=6, highres_tiling_mode="spatial",
-               unique_id=None, causal_chunk_size="5"):
+               unique_id=None, causal_chunk_size="5",
+               causal_strength=1.0, causal_high_freq_suppression=0.0):
         if rho == 0.0 and upscaler_model == "none":
             raise ValueError(
                 "SelfLift H3: rho=0 with upscaler_model=none disables both SelfLift-zero correction "
@@ -701,7 +711,8 @@ class SelfLiftAvatarH3SpatialAnchoredSampler(SelfLiftAvatarH3Sampler):
                     "select upscaler_model=none to test the paper's SelfLift-zero direct route"
                 )
             lifter = lambda z, hw: h3_upscaler.learned_latent_lift(
-                z, hw, upscaler_model, causal_chunk_size=causal_chunk_size)
+                z, hw, upscaler_model, causal_chunk_size=causal_chunk_size,
+                causal_strength=causal_strength, causal_high_freq_suppression=causal_high_freq_suppression)
 
         if not highres_tiling:
             summary = "OFF / 空间分块已关闭（全帧对照）"

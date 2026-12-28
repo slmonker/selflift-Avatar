@@ -4,7 +4,7 @@
 
 An independent experimental SelfLift branch for ComfyUI / MiniMax H3. It focuses on H3 audio-video latent masks, preserving source audio during sampling, and high-resolution spatial tiling / global-context memory saving. It registers separate node IDs, so it can coexist with the original SelfLift plugin.
 
-> **Experimental, unofficial project.** The current code has passed 101 CPU tests (94 existing regressions + 7 Causal tests) and two frontend suites with stubs. Earlier versions were exercised in the maintainer's H3 workflow; the new controls still need broader real-model and frontend testing. This is not a systematic benchmark of lip-sync accuracy, speed, or every model/plugin combination. Results can vary by character, audio, prompt, sampler, latent upscaler, and seed.
+> **Experimental, unofficial project.** The version before the detail controls passed 101 CPU tests (94 existing regressions + 7 Causal tests) and two frontend suites with stubs. Earlier versions were exercised in the maintainer's H3 workflow; the new controls still need broader real-model and frontend testing. This is not a systematic benchmark of lip-sync accuracy, speed, or every model/plugin combination. Results can vary by character, audio, prompt, sampler, latent upscaler, and seed.
 
 ## Main-branch addition: built-in H3-Causal-Upsampler support (2026-12-28)
 
@@ -18,7 +18,20 @@ SelfLift's internal learned latent lifter:
 - Put weights in `ComfyUI/models/latent_upscale_models/H3-Causal-Upsampler/`. Weights are not bundled; see [the Causal Upsampler guide](docs/H3_CAUSAL_UPSAMPLER.md) for download and checksum.
 - **Compatibility:** when an LBH 3D checkpoint is installed, it remains the default `upscaler_model`; Causal is an explicit selection.
 - **Important:** the official Causal node consumes H3's normalized sampler latent directly, unlike LBH's extra `LATENTS_MEAN/STD` transform. This integration handles each convention separately; never apply LBH normalization to Causal.
-- Seven Causal tests were added; the existing 94 regressions and both frontend suites still pass. Full real-H3 quality A/B remains dependent on your footage and settings.
+- The new detail settings have no validated quality preset. Compare short clips before a long render.
+
+### Causal detail controls
+
+Update `main`, restart ComfyUI and refresh the page. Select the Causal checkpoint to tune these options. LBH and `none` ignore both.
+
+| Parameter | Range | Default | How to use it |
+| --- | --- | --- | --- |
+| `causal_strength` | 0–1 | 1.00 | Lower it to reduce the changes Causal makes to a bilinear upscale. At 0 the lift uses bilinear interpolation alone. |
+| `causal_high_freq_suppression` | 0–1 | 0.00 | Raise it to smooth fine spatial detail in the Causal residual per frame. At 0 smoothing is off. |
+
+Keep the defaults for a baseline. For excessive texture, try `1.00 / 0.30`, then `0.85 / 0.30` (strength / suppression).
+Strong smoothing can soften hair, lettering and metal textures. Diagonal patterns and airborne particles may remain.
+[How to tune the controls and what they can change](docs/H3_CAUSAL_UPSAMPLER.md#causal-detail)
 
 ### Model links and credit to the original authors
 
@@ -132,7 +145,7 @@ This update adds four high-resolution memory-saving modes: `spatial`, `global_st
 - If TST or another attention override is active, `global_stream`/`global_ram` fall back to full-sequence dense attention with chunked MLP. The override is preserved, but VRAM use is higher.
 - If the override is only ComfyUI's `Model Attention Backend` (for example comfy kitchen attention), the full-sequence fallback removes that backend selector and uses default PyTorch attention to avoid long-sequence backend instability. TST/Motion Context overrides are not removed.
 - The node status panel reports the actual mode, token chunk, fallback reason, and memory estimates. These are estimates, not measured peaks.
-- The current code passes 94 CPU tests plus both stub-frontend suites. Real H3 quality, speed, and VRAM peaks still need workflow-specific A/B testing.
+- The earlier tiling update passed 94 CPU tests plus both stub-frontend suites. Real H3 quality, speed, and VRAM peaks still need workflow-specific A/B testing.
 
 ## Previous upgrade: v0.1.4
 
@@ -254,7 +267,7 @@ The original `comfyui-SelfLift` folder can remain installed; this project uses d
 The sampler uses the standard `sampler` and `sigmas` inputs. Use the standard Euler sampler with `s_churn=0`.
 
 `upscaler_model` supports the existing LBH 3D learned upscalers and H3-Causal-Upsampler
-(see above). `causal_chunk_size` only affects Causal; other upscalers ignore it. See the
+(see above). Only Causal uses the three `causal_*` settings. See the
 [Causal Upsampler guide](docs/H3_CAUSAL_UPSAMPLER.md) for input conventions, chunking and validation scope.
 
 ### Spatial tiling refinement
