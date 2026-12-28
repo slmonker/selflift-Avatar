@@ -24,6 +24,14 @@ Please download the weights from and star the original authors' releases:
 
 The upstream Causal architecture also credits **Ttl's ComfyUi_NNLatentUpscale** and the **LTX 2.3 Spatial Upscaler**; the original LBH project acknowledges them as well. We thank them here too and retain all upstream license and notice texts.
 
+## Demo
+
+[![H3-Causal-Upsampler × SelfLift-Avatar update demo: Before / After comparison](assets/demo-causal-upsampler-poster.jpg)](assets/demo-causal-upsampler.mp4)
+
+▶ **[Play / download the full demo (MP4, about 45 seconds, original audio)](assets/demo-causal-upsampler.mp4)**
+
+This is the result demo attached to the update. The original MP4 is stored in `docs/assets/`.
+
 ## Install the weights
 
 The model is not bundled in this repository. Place it in ComfyUI's standard folder:

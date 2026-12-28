@@ -27,6 +27,14 @@
 
 Causal 上游架构还明确参考了 **Ttl 的 ComfyUi_NNLatentUpscale** 以及 **LTX 2.3 Spatial Upscaler**；LBH 原项目的 README 也对这些工作致谢。我们在此一并致谢，并保留源码和模型附带的所有许可与告知。
 
+## 更新演示
+
+[![H3-Causal-Upsampler × SelfLift-Avatar 更新演示：Before / After 对比](assets/demo-causal-upsampler-poster.jpg)](assets/demo-causal-upsampler.mp4)
+
+▶ **[播放 / 下载完整演示视频（MP4，约 45 秒，含原声）](assets/demo-causal-upsampler.mp4)**
+
+该视频为本次更新附带的效果演示，原始 MP4 随仓库保存在 `docs/assets/`。
+
 ## 1. 安装权重
 
 上游仓库提供 ComfyUI 节点，本项目只内置了推理所需的模型结构；权重仍需单独下载，且

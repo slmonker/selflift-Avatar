@@ -32,6 +32,14 @@
 
 **真诚感谢 WillWu111（Yunfeng Wu）开源 H3-Causal-Upsampler 的模型、代码与对比结果，感谢 LBH-123-AI 开源被其作为基础模型的 3D Latent Upscaler！** 本项目的内置支持只是把上游成果适配到 SelfLift 的两阶段采样路径；模型架构与权重的功劳属于原作者。上游同时致谢了 Ttl 的 ComfyUi_NNLatentUpscale 和 LTX 2.3 Spatial Upscaler，我们在此一并致谢并保留上游许可与署名。
 
+### 本次更新演示
+
+[![H3-Causal-Upsampler × SelfLift-Avatar 更新演示](docs/assets/demo-causal-upsampler-poster.jpg)](docs/assets/demo-causal-upsampler.mp4)
+
+▶ **[播放 / 下载完整演示视频（MP4，约 45 秒，含原声）](docs/assets/demo-causal-upsampler.mp4)**
+
+视频展示的是本次更新后的实际效果对比。它可以正常下载和播放；仓库内的 MP4 为原视频文件。
+
 ## 主分支修复：长视频 latent upscaler 首帧伪影（2026-10-25）
 
 修复 [#5](https://github.com/slmonker/selflift-Avatar/issues/5)：使用学习型 H3 latent upscaler 时，长视频首帧可能生成原本不存在的内容，部分 seed 会在地面上出现明显、锁定 16 px 网格的金色符号状条块。

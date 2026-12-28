@@ -28,6 +28,14 @@ SelfLift's internal learned latent lifter:
 
 **Our sincere thanks to WillWu111 (Yunfeng Wu) for open-sourcing the H3-Causal-Upsampler model, code, and comparisons, and to LBH-123-AI for open-sourcing the 3D Latent Upscaler used as its base model.** The model architecture and weights are the original authors' work; this project only adapts their release to SelfLift's two-stage sampling path. The upstream project also credits Ttl's ComfyUi_NNLatentUpscale and the LTX 2.3 Spatial Upscaler; we acknowledge them here as well and retain the upstream licenses and notices.
 
+### Demo of this update
+
+[![H3-Causal-Upsampler × SelfLift-Avatar update demo](docs/assets/demo-causal-upsampler-poster.jpg)](docs/assets/demo-causal-upsampler.mp4)
+
+▶ **[Play / download the full demo (MP4, about 45 seconds, original audio)](docs/assets/demo-causal-upsampler.mp4)**
+
+The video shows the result of this update. The original video file is included in the repository for direct download and playback.
+
 ## Main-branch fix: long-clip latent upscaler frame-0 artifact (2026-10-25)
 
 Fixes [#5](https://github.com/slmonker/selflift-Avatar/issues/5): with a learned H3 latent upscaler, long clips could develop invented content at frame 0, including a visible grid-aligned block of glyph-like bars on some seeds.
